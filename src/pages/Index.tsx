@@ -6,6 +6,9 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Heart, MessageCircle } from "lucide-react";
 
+import { db } from "../firebase"; // make sure this file exists
+import { ref, push, onValue } from "firebase/database";
+
 interface Comment {
   id: string;
   name: string;
@@ -27,16 +30,7 @@ const Index = () => {
 
   const targetDate = new Date("2025-10-28T00:00:00").getTime();
 
-  useEffect(() => {
-    const loadComments = () => {
-      const stored = localStorage.getItem("countdown-comments");
-      if (stored) {
-        setComments(JSON.parse(stored));
-      }
-    };
-    loadComments();
-  }, []);
-
+  // ⏰ Countdown timer
   useEffect(() => {
     const updateCountdown = () => {
       const now = new Date().getTime();
@@ -59,6 +53,24 @@ const Index = () => {
     return () => clearInterval(interval);
   }, [targetDate]);
 
+  // 💬 Realtime comments listener
+  useEffect(() => {
+    const commentsRef = ref(db, "comments");
+    const unsubscribe = onValue(commentsRef, (snapshot) => {
+      const data = snapshot.val();
+      if (data) {
+        const loaded = Object.values(data) as Comment[];
+        // sort newest first
+        loaded.sort((a, b) => b.timestamp - a.timestamp);
+        setComments(loaded);
+      } else {
+        setComments([]);
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !message.trim()) {
@@ -77,9 +89,8 @@ const Index = () => {
       timestamp: Date.now(),
     };
 
-    const updatedComments = [newComment, ...comments];
-    setComments(updatedComments);
-    localStorage.setItem("countdown-comments", JSON.stringify(updatedComments));
+    // ✨ Push to Firebase (instead of localStorage)
+    push(ref(db, "comments"), newComment);
 
     setName("");
     setMessage("");
@@ -140,7 +151,7 @@ const Index = () => {
           </div>
         </Card>
 
-        {/* Combined Comments Section */}
+        {/* Comments Section */}
         <Card className="p-6 bg-card/80 backdrop-blur-sm border-2 border-accent/20 shadow-xl animate-fade-in">
           <div className="flex items-center gap-2 mb-6">
             <MessageCircle className="text-accent" />
